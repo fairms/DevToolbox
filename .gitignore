@@ -1,0 +1,15 @@
+# SwiftPM / build.sh 产物
+.build/
+build/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Xcode 用户态
+xcuserdata/
+*.xcuserstate
+
+# 临时文件
+*.tmp
