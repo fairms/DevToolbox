@@ -7,7 +7,7 @@ macOS 原生开发者工具箱 —— 用 SwiftUI 写的单窗口桌面 App，**
 - 安装位置：`/Applications/DevToolbox.app`
 - Bundle ID：`com.local.devtoolbox`
 
-## 工具一览（27 个，6 个分组）
+## 工具一览（28 个，6 个分组）
 
 侧边栏支持搜索（名称、简介、关键词均参与匹配）。
 
@@ -32,6 +32,7 @@ macOS 原生开发者工具箱 —— 用 SwiftUI 写的单窗口桌面 App，**
 ### 编解码
 | 工具 | 说明 |
 | --- | --- |
+| AES 加解密 | ECB / CBC / CTR / CFB / OFB，PKCS7 / NoPadding / ZeroPadding，128 / 192 / 256 bits；支持 UTF-8 / Hex / Base64 明文与 Base64 / Hex / Auto-detect 密文，口令 SHA-256 派生密钥、随机密钥与 IV |
 | Base64 | 文本 / 文件，URL-safe，76 字符折行；**解码二进制自动切 Hex 视图**（8 字节/行 + ASCII） |
 | URL 编解码 | 编解码 + 拆解协议 / 主机 / 路径 / 查询参数 |
 | JWT 解码 | 解出声明与时间戳，可验 HS256 签名 |
@@ -79,7 +80,7 @@ swift build --disable-sandbox
 ## 自检与验证入口
 
 ```bash
-# 427 项无 UI 自检，覆盖全部核心解析/生成逻辑
+# 463 项无 UI 自检，覆盖全部核心解析/生成逻辑
 .build/debug/DevToolbox --selftest
 # 或针对安装版
 /Applications/DevToolbox.app/Contents/MacOS/DevToolbox --selftest
@@ -108,10 +109,10 @@ swift build --disable-sandbox
 └── Sources/DevToolbox/
     ├── App.swift              # @main 与命令行入口
     ├── ToolRegistry.swift     # 工具注册表与侧边栏搜索
-    ├── Core/                  # 纯逻辑：JSON、YAML、 zip/OOXML、X.509、ASN.1、zlib、CRON、Snowflake、ColorMath、QRCode…
+    ├── Core/                  # 纯逻辑：JSON、YAML、zip/OOXML、X.509、ASN.1、zlib、AES、CRON、Snowflake、ColorMath、QRCode…
     ├── Components/            # 通用 UI：PaneBox、CodeEditor、ResultTable、FileDropZone…
     ├── Tools/                 # 各工具页视图
-    ├── SelfTest.swift         # 427 项自检
+    ├── SelfTest.swift         # 463 项自检
     ├── LiveShot.swift         # 真实窗口截图与布局 dump
     └── Snapshots.swift        # 批量快照
 ```
@@ -119,5 +120,5 @@ swift build --disable-sandbox
 ## 设计约定
 
 - **切页保留输入**：`RootView` 用 `ZStack + ForEach(visitedDescriptors)` 常驻已访问页面，只切 `opacity` / `allowsHitTesting`，绝不用 `.id(currentID)` 或 `if/switch` 分支重建视图。
-- **零依赖**：zip/OOXML、GZIP（系统 `zlib`）、X.509 DER、二维码（CoreImage）、CRON 全部手写或基于系统框架，不引入任何 SPM 包。
+- **零依赖**：zip/OOXML、GZIP（系统 `zlib`）、AES（系统 `CommonCrypto`）、X.509 DER、二维码（CoreImage）、CRON 全部手写或基于系统框架，不引入任何 SPM 包。
 - **主操作放在卡片标题栏**：带文字的 `ActionButton` / `CopyButton`，不藏到底栏小图标里。

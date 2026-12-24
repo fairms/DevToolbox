@@ -118,6 +118,8 @@ struct ActionButton: View {
         case standard
         /// 主操作：强调色填充 + 白字。
         case prominent
+        /// 指定色调的主操作（例如加密绿色、解密橙色）。
+        case tinted(Color)
     }
 
     let symbol: String
@@ -134,7 +136,7 @@ struct ActionButton: View {
                 Image(systemName: symbol)
                     .font(.system(size: 10, weight: .semibold))
                 Text(title)
-                    .font(.system(size: 11, weight: style == .prominent ? .semibold : .regular))
+                    .font(.system(size: 11, weight: titleWeight))
                     .lineLimit(1)
             }
             .foregroundStyle(foreground)
@@ -148,9 +150,16 @@ struct ActionButton: View {
         .help(help ?? title)
     }
 
+    private var titleWeight: Font.Weight {
+        switch style {
+        case .prominent, .tinted: return .semibold
+        case .standard: return .regular
+        }
+    }
+
     private var foreground: Color {
         switch style {
-        case .prominent:
+        case .prominent, .tinted:
             return .white
         case .standard:
             return hovering ? .primary : .secondary
@@ -166,6 +175,8 @@ struct ActionButton: View {
         switch style {
         case .prominent:
             return hovering ? Color.accentColor.opacity(0.85) : Color.accentColor
+        case let .tinted(color):
+            return hovering ? color.opacity(0.85) : color
         case .standard:
             return hovering ? Color.primary.opacity(0.10) : Theme.hoverFill
         }

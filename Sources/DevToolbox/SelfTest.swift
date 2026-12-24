@@ -37,6 +37,7 @@ enum SelfTest {
         cronExpressions()
         certificateParsing()
         qrCodeRoundTrip()
+        aesEncryption()
 
         print("\n\(checks - failures)/\(checks) 通过")
         exit(failures == 0 ? 0 : 1)
@@ -1582,6 +1583,91 @@ enum SelfTest {
         expectTrue("私钥 PEM 明确报错", (try? X509Certificate.parseAll(
             "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----"
         )) == nil)
+    }
+
+    // MARK: - AES 加解密
+
+    private static func aesEncryption() {
+        print("[AES]")
+        let nistKey128 = try! AES.parseHex("2b7e151628aed2a6abf7158809cf4f3c")
+        let nistKey192 = try! AES.parseHex("8e73b0f7da0e6452c810f32b809079e562f8ead2522c6b7b")
+        let nistKey256 = try! AES.parseHex("603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4")
+        let nistIV = try! AES.parseHex("000102030405060708090a0b0c0d0e0f")
+        let ctrIV = try! AES.parseHex("f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff")
+        let nistBlock = try! AES.parseHex("6bc1bee22e409f96e93d7e117393172a")
+
+        // NIST SP 800-38A 标准向量（openssl enc -nopad 交叉核对一致）。
+        let vectors: [(String, AESMode, Data, Data, String)] = [
+            ("ECB-128", .ecb, nistKey128, Data(), "3AD77BB40D7A3660A89ECAF32466EF97"),
+            ("CBC-128", .cbc, nistKey128, nistIV, "7649ABAC8119B246CEE98E9B12E9197D"),
+            ("CBC-192", .cbc, nistKey192, nistIV, "4F021DB243BC633D7178183A9FA071E8"),
+            ("CBC-256", .cbc, nistKey256, nistIV, "F58C4C04D6E5F1BA779EABFB5F7BFBD6"),
+            ("CTR-128", .ctr, nistKey128, ctrIV, "874D6191B620E3261BEF6864990DB6CE"),
+            ("CFB-128", .cfb, nistKey128, nistIV, "3B3FD92EB72DAD20333449F8E83CFB4A"),
+            ("OFB-128", .ofb, nistKey128, nistIV, "3B3FD92EB72DAD20333449F8E83CFB4A")
+        ]
+        for (name, mode, key, iv, expectedHex) in vectors {
+            let cipher = try! AES.encrypt(nistBlock, key: key, iv: iv, mode: mode, padding: .none)
+            expect("\(name) 加密向量", AES.hexString(cipher), expectedHex)
+            let plain = try! AES.decrypt(cipher, key: key, iv: iv, mode: mode, padding: .none)
+            expect("\(name) 解密还原", AES.hexString(plain), AES.hexString(nistBlock))
+        }
+
+        // PKCS7 往返：长度不整除 16 的中文文本，五种模式全部验证。
+        let message = "DevToolbox · AES 加解密 🪁 你好，世界！"
+        let plaintext = Data(message.utf8)
+        let passwordKey = Data("0123456789abcdef".utf8)
+        for mode in AESMode.allCases {
+            let iv = mode.usesIV ? nistIV : Data()
+            let cipher = try! AES.encrypt(plaintext, key: passwordKey, iv: iv, mode: mode, padding: .pkcs7)
+            let back = try! AES.decrypt(cipher, key: passwordKey, iv: iv, mode: mode, padding: .pkcs7)
+            expect("\(mode.rawValue) PKCS7 中文往返", String(data: back, encoding: .utf8) ?? "", message)
+        }
+
+        // ZeroPadding 与 NoPadding。
+        let zeroCipher = try! AES.encrypt(plaintext, key: passwordKey, iv: nistIV, mode: .cbc, padding: .zero)
+        expect("ZeroPadding 长度对齐", "\(zeroCipher.count % 16)", "0")
+        let zeroBack = try! AES.decrypt(zeroCipher, key: passwordKey, iv: nistIV, mode: .cbc, padding: .zero)
+        expect("ZeroPadding 往返", String(data: zeroBack, encoding: .utf8) ?? "", message)
+
+        expectTrue("NoPadding 拒绝非对齐明文",
+                   (try? AES.encrypt(plaintext, key: passwordKey, iv: nistIV, mode: .cbc, padding: .none)) == nil)
+
+        // 密钥 / IV 校验。
+        expectTrue("错误密钥长度被拒",
+                   (try? AES.encrypt(nistBlock, key: Data("short".utf8), iv: nistIV, mode: .cbc, padding: .pkcs7)) == nil)
+        expectTrue("错误 IV 长度被拒",
+                   (try? AES.encrypt(nistBlock, key: passwordKey, iv: Data([1, 2, 3]), mode: .cbc, padding: .pkcs7)) == nil)
+
+        // 口令派生与 Hex 密钥解析。
+        expect("派生 128 密钥长度", "\(AES.deriveKey(from: "mypass", size: .bits128).count)", "16")
+        expect("派生 192 密钥长度", "\(AES.deriveKey(from: "mypass", size: .bits192).count)", "24")
+        expect("派生 256 密钥长度", "\(AES.deriveKey(from: "mypass", size: .bits256).count)", "32")
+        expect("派生密钥确定性",
+               AES.hexString(AES.deriveKey(from: "abc", size: .bits256)),
+               AES.hexString(AES.deriveKey(from: "abc", size: .bits256)))
+        expect("Hex 密钥解析", AES.hexString(try! AES.resolveKey("2b7e151628aed2a6abf7158809cf4f3c", size: .bits128, isHex: true, deriveFromPassword: false)),
+               "2B7E151628AED2A6ABF7158809CF4F3C")
+        expect("空 IV 视为全 0", AES.hexString(try! AES.resolveIV("", isHex: false)), String(repeating: "00", count: 16))
+        expect("随机 256 密钥长度", "\(AES.randomKeyHex(size: .bits256).count)", "64")
+
+        // 密文格式自动识别（Base64 / Hex 都能解）。
+        let cipher = try! AES.encrypt(plaintext, key: passwordKey, iv: nistIV, mode: .cbc, padding: .pkcs7)
+        let b64 = AES.formatCiphertext(cipher, format: .base64)
+        let hex = AES.formatCiphertext(cipher, format: .hex)
+        for (label, encoded) in [("Base64", b64), ("Hex", hex)] {
+            let candidates = try! AES.parseCiphertextCandidates(encoded, format: .auto)
+            var recovered: Data?
+            for candidate in candidates {
+                recovered = try? AES.decrypt(candidate, key: passwordKey, iv: nistIV, mode: .cbc, padding: .pkcs7)
+                if recovered != nil { break }
+            }
+            expect("Auto-detect \(label)", String(data: recovered ?? Data(), encoding: .utf8) ?? "", message)
+        }
+
+        expectTrue("非法 Hex 被拒", (try? AES.parseHex("xyz")) == nil)
+        expectTrue("奇数位 Hex 被拒", (try? AES.parseHex("abc")) == nil)
+        expectTrue("非法密文格式报错", (try? AES.parseCiphertextCandidates("!!!", format: .base64)) == nil)
     }
 
     // MARK: - 二维码

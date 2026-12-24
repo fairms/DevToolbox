@@ -124,6 +124,17 @@ enum ToolRegistry {
         // MARK: 编解码
         ToolDescriptor(
             metadata: ToolMetadata(
+                id: "aes", name: "AES 加解密", symbol: "lock.shield", group: "编解码",
+                keywords: [
+                    "aes", "encrypt", "decrypt", "cipher", "加密", "解密", "对称加密",
+                    "ecb", "cbc", "ctr", "cfb", "ofb", "pkcs7", "iv", "128", "192", "256"
+                ],
+                summary: "ECB/CBC/CTR/CFB/OFB，PKCS7/ZeroPadding，128/192/256 bits"
+            )
+        ) { AnyView(AESToolView()) },
+
+        ToolDescriptor(
+            metadata: ToolMetadata(
                 id: "base64", name: "Base64", symbol: "character", group: "编解码",
                 keywords: ["base64", "encode", "decode", "编码", "解码"],
                 summary: "文本与文件，URL-safe，按行折行"
